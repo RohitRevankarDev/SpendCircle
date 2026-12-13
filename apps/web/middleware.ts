@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { getSupabaseEnv } from './lib/supabase/env';
+import { getSupabaseEnv, isSupabaseConfigured } from './lib/supabase/env';
 
 function safeNext(value: string | null) {
   return value?.startsWith('/') && !value.startsWith('//') && !value.startsWith('/auth/') && !value.startsWith('/login') ? value : '/';
@@ -17,11 +17,7 @@ function redirectWithSession(url: URL, response: NextResponse) {
 }
 
 export async function middleware(request: NextRequest) {
-  let url: string;
-  let key: string;
-  try {
-    ({ url, key } = getSupabaseEnv());
-  } catch {
+  if (!isSupabaseConfigured()) {
     if (request.nextUrl.pathname === '/login') return NextResponse.next();
     const login = request.nextUrl.clone();
     login.pathname = '/login';
@@ -29,6 +25,7 @@ export async function middleware(request: NextRequest) {
     login.searchParams.set('setup', 'supabase');
     return NextResponse.redirect(login);
   }
+  const { url, key } = getSupabaseEnv();
   let response = NextResponse.next({ request });
   const supabase = createServerClient(url, key, {
     cookies: {
