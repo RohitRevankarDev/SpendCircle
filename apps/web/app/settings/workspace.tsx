@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Check, LoaderCircle, Save } from 'lucide-react';
 import { formatINR, parseRupees } from '@spendcircle/domain';
 
-type Profile = { display_name: string | null; avatar_url: string | null; monthly_income_paise: number | string | null; fixed_expenses_paise: number | string; savings_goal_paise: number | string; other_commitments_paise: number | string } | null;
+type Profile = { display_name: string | null; avatar_url: string | null; monthly_income_paise: number | string | null; fixed_expenses_paise: number | string; savings_allocation_paise: number | string; other_commitments_paise: number | string } | null;
 type Account = { id: string; name: string; type: string; is_archived: boolean };
 function rupeesInput(value: number | string | null) {
   if (value === null) return '';
@@ -23,7 +23,7 @@ export function SettingsWorkspace({ email, profile, accounts }: { email: string;
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [income, setIncome] = useState(rupeesInput(profile?.monthly_income_paise ?? null));
   const [fixed, setFixed] = useState(rupeesInput(profile?.fixed_expenses_paise ?? 0));
-  const [savings, setSavings] = useState(rupeesInput(profile?.savings_goal_paise ?? 0));
+  const [savings, setSavings] = useState(rupeesInput(profile?.savings_allocation_paise ?? 0));
   const [commitments, setCommitments] = useState(rupeesInput(profile?.other_commitments_paise ?? 0));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');

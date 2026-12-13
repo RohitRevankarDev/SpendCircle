@@ -4,14 +4,14 @@
 alter table public.profiles
   add column monthly_income_paise bigint check (monthly_income_paise >= 0),
   add column fixed_expenses_paise bigint not null default 0 check (fixed_expenses_paise >= 0),
-  add column savings_goal_paise bigint not null default 0 check (savings_goal_paise >= 0),
+  add column savings_allocation_paise bigint not null default 0 check (savings_allocation_paise >= 0),
   add column other_commitments_paise bigint not null default 0 check (other_commitments_paise >= 0);
 
 -- Preserve any plan information recorded by earlier app versions.
 update public.profiles p
 set monthly_income_paise = pref.monthly_income_paise,
     fixed_expenses_paise = pref.fixed_expenses_paise,
-    savings_goal_paise = pref.savings_paise,
+    savings_allocation_paise = pref.savings_paise,
     other_commitments_paise = pref.other_commitments_paise
 from public.user_preferences pref
 where pref.user_id = p.id and pref.monthly_income_paise is not null;
@@ -42,7 +42,7 @@ revoke all on function public.handle_new_user() from public, anon, authenticated
 create or replace function public.complete_onboarding(
   p_monthly_income_paise bigint,
   p_fixed_expenses_paise bigint,
-  p_savings_goal_paise bigint,
+  p_savings_allocation_paise bigint,
   p_other_commitments_paise bigint,
   p_account_name text,
   p_account_type text,
@@ -54,9 +54,9 @@ declare
   account_id uuid;
 begin
   if me is null then raise exception 'not authenticated' using errcode = '28000'; end if;
-  if p_monthly_income_paise is null or p_fixed_expenses_paise is null or p_savings_goal_paise is null
+  if p_monthly_income_paise is null or p_fixed_expenses_paise is null or p_savings_allocation_paise is null
       or p_other_commitments_paise is null or p_opening_balance_paise is null
-      or p_monthly_income_paise < 0 or p_fixed_expenses_paise < 0 or p_savings_goal_paise < 0
+      or p_monthly_income_paise < 0 or p_fixed_expenses_paise < 0 or p_savings_allocation_paise < 0
       or p_other_commitments_paise < 0 or p_opening_balance_paise < 0 then
     raise exception 'paise amounts must not be negative' using errcode = '22023';
   end if;
@@ -71,7 +71,7 @@ begin
   update public.profiles
   set monthly_income_paise = p_monthly_income_paise,
       fixed_expenses_paise = p_fixed_expenses_paise,
-      savings_goal_paise = p_savings_goal_paise,
+      savings_allocation_paise = p_savings_allocation_paise,
       other_commitments_paise = p_other_commitments_paise,
       onboarding_completed_at = now()
   where id = me;
@@ -124,5 +124,5 @@ grant execute on function public.circle_member_profiles(uuid) to authenticated;
 
 comment on column public.profiles.monthly_income_paise is 'Monthly income plan in integer paise.';
 comment on column public.profiles.fixed_expenses_paise is 'Monthly fixed expense plan in integer paise.';
-comment on column public.profiles.savings_goal_paise is 'Monthly savings intention in integer paise.';
+comment on column public.profiles.savings_allocation_paise is 'Monthly savings intention in integer paise.';
 comment on column public.profiles.other_commitments_paise is 'Monthly other commitments in integer paise.';

@@ -1,6 +1,7 @@
 import { completeOnboarding } from '@spendcircle/api-contracts';
 import { apiJson, validationError } from '../../../../lib/api/auth';
 import { createSupabaseServerClient } from '../../../../lib/supabase/server';
+import { safeWrite } from '../../../../lib/supabase/safe-write';
 import type { NextRequest } from 'next/server';
 
 function databaseError(operation: string, error: { message: string; code?: string; details?: string | null }) {
@@ -29,15 +30,19 @@ export async function POST(request: NextRequest) {
     || 'User';
 
   try {
-    const { error: profileError } = await supabase.from('profiles').upsert({
+    const profilePayload = {
       id: user.id,
       display_name: displayName,
       monthly_income_paise: value.monthlyIncomePaise,
       fixed_expenses_paise: value.fixedExpensesPaise,
-      savings_goal_paise: value.savingsAllocationPaise,
+      savings_allocation_paise: value.savingsAllocationPaise,
       other_commitments_paise: value.otherCommitmentsPaise,
       onboarding_completed_at: new Date().toISOString(),
-    }, { onConflict: 'id' });
+    };
+    const { error: profileError } = await safeWrite(
+      (payload) => supabase.from('profiles').upsert(payload, { onConflict: 'id' }),
+      profilePayload,
+    );
     if (profileError) return databaseError('profile upsert', profileError);
 
     const { data: existingAccount, error: lookupError } = await supabase.from('accounts').select('id')
@@ -52,13 +57,17 @@ export async function POST(request: NextRequest) {
 
     let accountId = existingAccount?.id;
     if (!accountId) {
-      const { data: account, error: accountError } = await supabase.from('accounts').insert({
+      const accountPayload = {
         user_id: user.id,
         name: value.accountName,
         type: value.accountType,
         opening_balance_paise: value.openingBalancePaise,
         is_archived: false,
-      }).select('id').single();
+      };
+      const { data: account, error: accountError } = await safeWrite(
+        (payload) => supabase.from('accounts').insert(payload).select('id').single(),
+        accountPayload,
+      );
       if (accountError) return databaseError('initial account insert', accountError);
       accountId = account?.id;
     }

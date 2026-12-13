@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
   const [{ data: profile, error: profileError }, { data: accounts, error: accountsError }] = await Promise.all([
-    supabase.from('profiles').select('display_name,avatar_url,monthly_income_paise,fixed_expenses_paise,savings_goal_paise,other_commitments_paise').eq('id', user.id).maybeSingle(),
+    supabase.from('profiles').select('display_name,avatar_url,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise').eq('id', user.id).maybeSingle(),
     supabase.from('accounts').select('id,name,type,is_archived').eq('user_id', user.id).order('created_at'),
   ]);
   if (profileError || accountsError) throw new Error('Could not load settings.');
