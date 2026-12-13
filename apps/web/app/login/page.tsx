@@ -4,6 +4,9 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, Mail, LockKeyhole, Sparkles } from 'lucide-react';
 import { createSupabaseBrowserClient } from '../../lib/supabase/client';
+import { isSupabaseConfigured } from '../../lib/supabase/env';
+
+export const dynamic = 'force-dynamic';
 
 type Mode = 'signin' | 'signup';
 function safeNext(value: string | null) {
@@ -19,12 +22,12 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const supabase = createSupabaseBrowserClient();
-
-  async function continueWithGoogle() {
+  async function handleGoogleLogin() {
     setBusy(true);
     setError('');
     try {
+      if (!isSupabaseConfigured()) throw new Error('Sign-in is unavailable until Supabase is configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.');
+      const supabase = createSupabaseBrowserClient();
       const next = safeNext(new URLSearchParams(window.location.search).get('next'));
       const callback = new URL('/auth/callback', window.location.origin);
       if (next !== '/') callback.searchParams.set('next', next);
@@ -33,11 +36,17 @@ export default function LoginPage() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Google sign-in failed.'); setBusy(false); }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function handleEmailAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError('');
     setNotice('');
+    if (!isSupabaseConfigured()) {
+      setError('Sign-in is unavailable until Supabase is configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.');
+      setBusy(false);
+      return;
+    }
+    const supabase = createSupabaseBrowserClient();
     const result = mode === 'signin'
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: new URL('/auth/callback', window.location.origin).toString() } });
@@ -75,7 +84,7 @@ export default function LoginPage() {
             <p className="eyebrow">YOUR SPACE, YOUR PACE</p>
             <h2 id="auth-title">{mode === 'signin' ? 'Welcome back.' : 'Start your space.'}</h2>
             <p className="auth-subtitle">{mode === 'signin' ? 'A little clarity is waiting for you.' : 'Let’s make money feel a little more human.'}</p>
-            <button className="google-button" type="button" onClick={continueWithGoogle} disabled={busy}>
+            <button className="google-button" type="button" onClick={handleGoogleLogin} disabled={busy}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.61l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.77 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.25 5.48-4.73 7.18l7.66 5.94c4.47-4.13 7.11-10.2 7.11-17.59Z"/><path fill="#FBBC05" d="M10.53 28.59A14.47 14.47 0 0 1 9.75 24c0-1.59.27-3.12.76-4.59l-7.98-6.19A23.89 23.89 0 0 0 0 24c0 3.9.93 7.59 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.81l-7.66-5.94c-2.13 1.43-4.85 2.27-8.24 2.27-6.26 0-11.57-4.27-13.46-10.09l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
               Continue with Google
             </button>
@@ -83,7 +92,7 @@ export default function LoginPage() {
             <div className="auth-divider"><span /> <i>or use email</i> <span /></div>
             <div className="auth-tabs" role="tablist" aria-label="Account access"><button role="tab" aria-selected={mode === 'signin'} className={mode === 'signin' ? 'selected' : ''} onClick={() => { setMode('signin'); setError(''); setNotice(''); }}>Sign in</button><button role="tab" aria-selected={mode === 'signup'} className={mode === 'signup' ? 'selected' : ''} onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>Create account</button></div>
 
-            <form className="auth-form" onSubmit={submit}>
+            <form className="auth-form" onSubmit={handleEmailAuth}>
               <label htmlFor="email">Email address</label>
               <div className="auth-input-wrap"><Mail size={16} /><input id="email" type="email" autoComplete="email" placeholder="you@example.com" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
               <label htmlFor="password">Password</label>
