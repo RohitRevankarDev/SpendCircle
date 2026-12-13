@@ -9,7 +9,7 @@ type Budget = { id: string; name: string; period_type: 'weekly' | 'monthly'; cat
 type Category = { id: string; name: string };
 function checkedPaise(value: number | string) { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) throw new Error('A stored paise value is outside the safe integer range.'); return parsed; }
 
-export function BudgetsWorkspace({ budgets, categories }: { budgets: Budget[]; categories: Category[] }) {
+export function BudgetsWorkspace({ budgets, categories, plan }: { budgets: Budget[]; categories: Category[]; plan: { income: number; fixed: number; savings: number; commitments: number; spent: number } }) {
   const router = useRouter();
   const [name, setName] = useState('');
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('monthly');
@@ -17,6 +17,23 @@ export function BudgetsWorkspace({ budgets, categories }: { budgets: Budget[]; c
   const [limit, setLimit] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [income, setIncome] = useState((plan.income / 100).toFixed(2));
+  const [fixed, setFixed] = useState((plan.fixed / 100).toFixed(2));
+  const [savings, setSavings] = useState((plan.savings / 100).toFixed(2));
+  const [planError, setPlanError] = useState('');
+  const [planMessage, setPlanMessage] = useState('');
+  const [localPlan, setLocalPlan] = useState(plan);
+  async function savePlan(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setPlanError(''); setPlanMessage('');
+    try {
+      const response = await fetch('/api/v1/profile', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ monthlyIncomePaise: parseRupees(income), fixedExpensesPaise: parseRupees(fixed), savingsAllocationPaise: parseRupees(savings) }) });
+      const result = await response.json(); if (!response.ok) throw new Error(result?.error?.message ?? 'Unable to update your monthly plan.');
+      const next = { ...localPlan, income: parseRupees(income), fixed: parseRupees(fixed), savings: parseRupees(savings) }; setLocalPlan(next); setPlanMessage('Monthly plan updated.'); router.refresh();
+    } catch (cause) { setPlanError(cause instanceof Error ? cause.message : 'Unable to update your monthly plan.'); }
+    setBusy(false);
+  }
+  const flexible = Math.max(0, localPlan.income - localPlan.fixed - localPlan.savings - localPlan.commitments);
+  const dailyGuide = Math.floor(flexible / new Date().getDate());
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
@@ -30,6 +47,7 @@ export function BudgetsWorkspace({ budgets, categories }: { budgets: Budget[]; c
   }
 
   return <div className="feature-grid budgets-grid">
+    <section className="panel feature-panel"><div className="panel-heading"><div><p className="eyebrow">YOUR MONTHLY PLAN</p><h2>Edit Monthly Plan</h2></div><b>{formatINR(dailyGuide)} daily guide</b></div><p>Flexible pool {formatINR(flexible)} after fixed bills, savings, and commitments.</p><form className="feature-form" onSubmit={savePlan}><div className="form-columns"><label>Monthly income<input inputMode="decimal" value={income} onChange={(event) => setIncome(event.target.value)} required /></label><label>Fixed expenses<input inputMode="decimal" value={fixed} onChange={(event) => setFixed(event.target.value)} required /></label></div><label>Savings allocation<input inputMode="decimal" value={savings} onChange={(event) => setSavings(event.target.value)} required /></label>{planError && <p className="auth-message error-message">{planError}</p>}{planMessage && <p className="auth-message notice-message">{planMessage}</p>}<button className="secondary-submit" disabled={busy}>Save monthly plan</button></form></section>
     <section className="panel feature-panel"><div className="panel-heading"><div><p className="eyebrow">SET A SOFT BOUNDARY</p><h2>Create a budget</h2></div><span className="feature-icon"><Plus size={17} /></span></div>
       <form className="feature-form" onSubmit={submit}><label>Budget name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required placeholder="What would you like to keep in view?" /></label><div className="form-columns"><label>Time period<select value={periodType} onChange={(event) => setPeriodType(event.target.value as 'weekly' | 'monthly')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option></select></label><label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Overall spending</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label></div><label>Limit in rupees<input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} placeholder="0.00" required /></label>{error && <p className="auth-message error-message" role="alert">{error}</p>}<button className="auth-submit" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <>Save budget <ArrowRight size={15} /></>}</button></form>
     </section>

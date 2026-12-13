@@ -1,6 +1,7 @@
 import { updateProfile } from '@spendcircle/api-contracts';
 import { apiJson, isApiError, requireApiUser, supabaseFailure, validationError } from '../../../../lib/api/auth';
 import type { NextRequest } from 'next/server';
+import { safeWrite } from '../../../../lib/supabase/safe-write';
 
 export async function GET(request: NextRequest) {
   const auth = await requireApiUser(request);
@@ -33,8 +34,11 @@ export async function PATCH(request: NextRequest) {
     ...(value.savingsAllocationPaise === undefined ? {} : { savings_allocation_paise: value.savingsAllocationPaise }),
     ...(value.otherCommitmentsPaise === undefined ? {} : { other_commitments_paise: value.otherCommitmentsPaise }),
   };
-  const { data, error } = await auth.supabase.from('profiles').update(updates).eq('id', auth.user.id)
-    .select('id,display_name,avatar_url,timezone,currency,onboarding_completed_at,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise').single();
+  const { data, error } = await safeWrite(
+    (payload) => auth.supabase.from('profiles').update(payload).eq('id', auth.user.id)
+      .select('id,display_name,avatar_url,timezone,currency,onboarding_completed_at,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise').single(),
+    updates,
+  );
   const failure = supabaseFailure(error);
   if (failure) return failure;
   return apiJson({ profile: data });

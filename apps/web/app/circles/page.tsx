@@ -10,6 +10,6 @@ export default async function CirclesPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect('/login');
   const { data: circles, error } = await supabase.from('circles').select('id,name,owner_id,created_at').order('created_at', { ascending: false });
-  if (error) throw new Error('Could not load your circles.');
+  if (error) console.error(`[circles] circles query failed: ${error.message}`);
   return <PageFrame active="/circles" section="Circles" title="Make room for together." description="Shared expenses, clear balances, and fewer awkward reminders."><CirclesWorkspace initialCircles={circles ?? []} currentUserId={user.id} /></PageFrame>;
 }

@@ -17,12 +17,16 @@ export default async function BudgetsPage() {
   const mondayUtc = new Date(Date.UTC(todayUtc.getUTCFullYear(), todayUtc.getUTCMonth(), todayUtc.getUTCDate() - ((todayUtc.getUTCDay() + 6) % 7)));
   const weekStart = mondayUtc.toISOString().slice(0, 10);
   const from = weekStart < monthStart ? weekStart : monthStart;
-  const [{ data: budgets, error: budgetsError }, { data: categories, error: categoriesError }, { data: transactions, error: transactionsError }] = await Promise.all([
+  const [{ data: budgets, error: budgetsError }, { data: categories, error: categoriesError }, { data: transactions, error: transactionsError }, { data: profile, error: profileError }] = await Promise.all([
     supabase.from('budgets').select('id,name,period_type,category_id,limit_paise,is_active,budget_alerts(threshold_percent,is_enabled)').eq('is_active', true).order('created_at', { ascending: false }),
     supabase.from('categories').select('id,name').order('name'),
     supabase.from('transactions').select('type,amount_paise,category_id,occurred_on,verification,is_commitment,reversed_at').eq('user_id', user.id).gte('occurred_on', from).lte('occurred_on', today),
+    supabase.from('profiles').select('monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise').eq('id', user.id).maybeSingle(),
   ]);
-  if (budgetsError || categoriesError || transactionsError) throw new Error('Could not load budgets.');
+  if (budgetsError) console.error(`[budgets] budgets query failed: ${budgetsError.message}`);
+  if (categoriesError) console.error(`[budgets] categories query failed: ${categoriesError.message}`);
+  if (transactionsError) console.error(`[budgets] transactions query failed: ${transactionsError.message}`);
+  if (profileError) console.error(`[budgets] profile query failed: ${profileError.message}`);
   const budgetData = (budgets ?? []).map((budget) => {
     const budgetStart = budget.period_type === 'weekly' ? weekStart : monthStart;
     const matching = (transactions ?? []).filter((transaction) => transaction.occurred_on >= budgetStart && transaction.reversed_at === null && transaction.verification === 'confirmed' && !transaction.is_commitment && ['expense', 'refund'].includes(transaction.type) && (budget.category_id === null || budget.category_id === transaction.category_id));
@@ -33,5 +37,5 @@ export default async function BudgetsPage() {
     }, 0);
     return { ...budget, spentPaise: Math.max(0, spentPaise) };
   });
-  return <PageFrame active="/budgets" section="Budgets" title="Give your plans a little shape." description="A gentle guide for the things you want to keep in view."><BudgetsWorkspace budgets={budgetData} categories={categories ?? []} /></PageFrame>;
+  return <PageFrame active="/budgets" section="Budgets" title="Give your plans a little shape." description="A gentle guide for the things you want to keep in view."><BudgetsWorkspace budgets={budgetData} categories={categories ?? []} plan={{ income: Number(profile?.monthly_income_paise ?? 0), fixed: Number(profile?.fixed_expenses_paise ?? 0), savings: Number(profile?.savings_allocation_paise ?? 0), commitments: Number(profile?.other_commitments_paise ?? 0), spent: (transactions ?? []).filter((row) => row.type === 'expense' && row.verification === 'confirmed' && !row.is_commitment && !row.reversed_at).reduce((n, row) => n + Number(row.amount_paise), 0) }} /></PageFrame>;
 }

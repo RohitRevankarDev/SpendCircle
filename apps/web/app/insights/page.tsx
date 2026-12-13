@@ -24,7 +24,8 @@ export default async function InsightsPage() {
       .eq('user_id', user.id).gte('occurred_on', from).lte('occurred_on', to),
     supabase.from('categories').select('id,name').order('name'),
   ]);
-  if (error || categoryError) throw new Error('Could not load your insights.');
+  if (error) console.error(`[insights] transactions query failed: ${error.message}`);
+  if (categoryError) console.error(`[insights] categories query failed: ${categoryError.message}`);
   const ledger: LedgerTransaction[] = (rows ?? []).map((row) => ({
     id: row.id, type: row.type, amountPaise: safePaise(row.amount_paise), accountId: row.account_id,
     toAccountId: row.to_account_id, direction: row.direction, verification: row.verification,

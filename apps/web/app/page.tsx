@@ -4,6 +4,7 @@ import { ArrowRight, BookText, CalendarDays, ChartNoAxesCombined, Ellipsis, Home
 import { addPaise, computeDailyAllowance, formatINR, sumPaise, toSpendEntries, type LedgerTransaction } from '@spendcircle/domain';
 import { createSupabaseServerClient } from '../lib/supabase/server';
 import { LogoutButton } from './logout-button';
+import { QuickAdd } from './quick-add';
 
 const IST = 'Asia/Kolkata';
 
@@ -47,11 +48,12 @@ export default async function Home() {
   const today = isoInIst(now);
   const periodStart = `${parts.year}-${parts.month}-01`;
   const periodEnd = `${parts.year}-${parts.month}-${new Date(Date.UTC(Number(parts.year), Number(parts.month), 0)).getUTCDate().toString().padStart(2, '0')}`;
-  const [{ data: transactionRows, error: transactionsError }, { data: categoryRows, error: categoriesError }, { data: circleRows, error: circlesError }] = await Promise.all([
+  const [{ data: transactionRows, error: transactionsError }, { data: categoryRows, error: categoriesError }, { data: circleRows, error: circlesError }, { data: accountRows }] = await Promise.all([
     supabase.from('transactions').select('id,type,amount_paise,account_id,to_account_id,direction,verification,occurred_on,refund_of_id,is_commitment,reversed_at,merchant,note,category_id,occurred_at')
       .eq('user_id', user.id).gte('occurred_on', periodStart).lte('occurred_on', periodEnd).order('occurred_at', { ascending: false }),
-    supabase.from('categories').select('id,name').order('name'),
+    supabase.from('categories').select('id,name,kind').order('name'),
     supabase.from('circles').select('id,name,circle_members(user_id,role)').order('created_at', { ascending: false }),
+    supabase.from('accounts').select('id,name').eq('user_id', user.id).eq('is_archived', false).order('created_at'),
   ]);
   if (transactionsError || categoriesError || circlesError) throw new Error('Could not load your SpendCircle data. Check the Supabase schema and RLS policies.');
 
@@ -142,7 +144,7 @@ export default async function Home() {
       </aside>
 
       <section className="main-column">
-        <header className="topbar"><div className="breadcrumb"><span>My money</span><span className="crumb-slash">/</span><b>Today</b></div><div className="top-actions"><button className="date-button" type="button">{icon('calendar', 16)}{todayLabel}</button><div className="mobile-profile" aria-label="Signed in user">{initial}</div></div></header>
+        <header className="topbar"><div className="breadcrumb"><span>My money</span><span className="crumb-slash">/</span><b>Today</b></div><div className="top-actions"><QuickAdd accounts={accountRows ?? []} categories={categoryRows ?? []} today={today} /><button className="date-button" type="button">{icon('calendar', 16)}{todayLabel}</button><div className="mobile-profile" aria-label="Signed in user">{initial}</div></div></header>
         <div className="page-content">
           <div className="welcome-row"><div><p className="eyebrow">YOUR DAILY MONEY MOMENT</p><h1>A little clarity,<br className="mobile-break" /> a lot more <em>calm.</em></h1></div><p className="welcome-copy">Your money, gathered in one place.<br />Here&apos;s what today looks like.</p></div>
 
