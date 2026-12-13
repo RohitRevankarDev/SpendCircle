@@ -1,0 +1,41 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, LoaderCircle, Plus } from 'lucide-react';
+import { formatINR, parseRupees } from '@spendcircle/domain';
+
+type Budget = { id: string; name: string; period_type: 'weekly' | 'monthly'; category_id: string | null; limit_paise: number | string; is_active: boolean; spentPaise: number; budget_alerts: { threshold_percent: number; is_enabled: boolean }[] };
+type Category = { id: string; name: string };
+function checkedPaise(value: number | string) { const parsed = Number(value); if (!Number.isSafeInteger(parsed)) throw new Error('A stored paise value is outside the safe integer range.'); return parsed; }
+
+export function BudgetsWorkspace({ budgets, categories }: { budgets: Budget[]; categories: Category[] }) {
+  const router = useRouter();
+  const [name, setName] = useState('');
+  const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('monthly');
+  const [categoryId, setCategoryId] = useState('');
+  const [limit, setLimit] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      const response = await fetch('/api/v1/budgets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, periodType, categoryId: categoryId || null, limitPaise: parseRupees(limit) }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error?.message ?? 'Unable to create this budget.');
+      setName(''); setLimit(''); router.refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to create this budget.'); }
+    setBusy(false);
+  }
+
+  return <div className="feature-grid budgets-grid">
+    <section className="panel feature-panel"><div className="panel-heading"><div><p className="eyebrow">SET A SOFT BOUNDARY</p><h2>Create a budget</h2></div><span className="feature-icon"><Plus size={17} /></span></div>
+      <form className="feature-form" onSubmit={submit}><label>Budget name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required placeholder="What would you like to keep in view?" /></label><div className="form-columns"><label>Time period<select value={periodType} onChange={(event) => setPeriodType(event.target.value as 'weekly' | 'monthly')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option></select></label><label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Overall spending</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label></div><label>Limit in rupees<input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} placeholder="0.00" required /></label>{error && <p className="auth-message error-message" role="alert">{error}</p>}<button className="auth-submit" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <>Save budget <ArrowRight size={15} /></>}</button></form>
+    </section>
+    <section className="panel feature-panel"><div className="panel-heading"><div><p className="eyebrow">YOUR CURRENT GUIDES</p><h2>Active budgets</h2></div><span className="feature-count">{budgets.length}</span></div>
+      {budgets.length === 0 ? <div className="inline-empty"><b>No budgets yet.</b><span>Start with one category or keep an overall monthly guide.</span></div> : <div className="budget-list">{budgets.map((budget) => { const limitPaise = checkedPaise(budget.limit_paise); const width = limitPaise > 0 ? Math.min(100, (budget.spentPaise / limitPaise) * 100) : 0; return <article className="budget-row" key={budget.id}><div className="budget-mark">{(categories.find((category) => category.id === budget.category_id)?.name ?? budget.name).slice(0, 1).toUpperCase()}</div><div className="transaction-main"><b>{budget.name}</b><span>{budget.category_id ? categories.find((category) => category.id === budget.category_id)?.name ?? 'Category' : 'Overall spending'} · {budget.period_type}</span><div className="budget-meter"><span style={{ width: `${width}%` }} /></div><small>{formatINR(budget.spentPaise)} spent · Alerts at {budget.budget_alerts.filter((alert) => alert.is_enabled).map((alert) => `${alert.threshold_percent}%`).join(', ') || 'none'}</small></div><div className="transaction-end"><b>{formatINR(limitPaise)}</b><span>limit</span></div></article>; })}</div>}
+    </section>
+    <div className="nudge-card budget-note"><div className="nudge-icon"><span>✳</span></div><div><span className="eyebrow">ROOM TO ADJUST</span><p>Your budget is a guide you control. You can change or pause it whenever your plans change.</p></div></div>
+  </div>;
+}

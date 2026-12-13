@@ -1,0 +1,2 @@
+-- Intentionally empty. System categories are inserted by migration 0002.
+-- Demo data must never be seeded into a real project.

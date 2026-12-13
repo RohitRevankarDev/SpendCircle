@@ -1,0 +1,15 @@
+import { redirect } from 'next/navigation';
+import { PageFrame } from '../../components/page-frame';
+import { createSupabaseServerClient } from '../../lib/supabase/server';
+import { CirclesWorkspace } from './workspace';
+
+export const dynamic = 'force-dynamic';
+
+export default async function CirclesPage() {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+  const { data: circles, error } = await supabase.from('circles').select('id,name,owner_id,created_at').order('created_at', { ascending: false });
+  if (error) throw new Error('Could not load your circles.');
+  return <PageFrame active="/circles" section="Circles" title="Make room for together." description="Shared expenses, clear balances, and fewer awkward reminders."><CirclesWorkspace initialCircles={circles ?? []} currentUserId={user.id} /></PageFrame>;
+}
