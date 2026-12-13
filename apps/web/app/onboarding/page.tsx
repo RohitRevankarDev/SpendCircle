@@ -41,8 +41,8 @@ export default function OnboardingPage() {
           openingBalancePaise: paise('openingBalance', false),
         }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result?.error?.message ?? 'We couldn’t save your setup. Please try again.');
+      const data = await response.json();
+      if (!response.ok) throw new Error(typeof data?.error === 'string' ? data.error : data?.error?.message ?? 'We couldn’t save your setup. Please try again.');
       router.replace('/');
       router.refresh();
     } catch (cause) {
