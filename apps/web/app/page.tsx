@@ -37,7 +37,7 @@ export default async function Home() {
   if (authError || !user) redirect('/login');
 
   const { data: profile, error: profileError } = await supabase.from('profiles')
-    .select('display_name,avatar_url,timezone,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise,onboarding_completed_at')
+    .select('display_name,avatar_url,timezone,monthly_income_paise,fixed_expenses_paise,savings_goal_paise,other_commitments_paise,onboarding_completed_at')
     .eq('id', user.id).maybeSingle();
   if (profileError) throw new Error('Could not load your profile. Apply the latest Supabase migrations and try again.');
   if (!profile?.onboarding_completed_at || profile.monthly_income_paise === null) redirect('/onboarding');
@@ -76,7 +76,7 @@ export default async function Home() {
     periodEnd,
     incomePaise: safePaise(profile.monthly_income_paise),
     fixedExpensesPaise: safePaise(profile.fixed_expenses_paise),
-    savingsPaise: safePaise(profile.savings_allocation_paise),
+    savingsPaise: safePaise(profile.savings_goal_paise),
     otherCommitmentsPaise: safePaise(profile.other_commitments_paise),
     spending: spendEntries,
   });
@@ -155,7 +155,7 @@ export default async function Home() {
           <div className="summary-strip">
             <div className="summary-item"><span className="summary-icon green-icon">{icon('up', 18)}</span><div><span>Flexible pool this month</span><b>{formatINR(allowanceData.flexiblePoolPaise ?? 0)}</b></div><small>after plans &amp; savings</small></div><div className="summary-separator" />
             <div className="summary-item"><span className="summary-icon gold-icon">{icon('calendar', 17)}</span><div><span>Days to make it count</span><b>{allowanceData.remainingDays} <i>days</i></b></div><small>{monthLabel}</small></div><div className="summary-separator" />
-            <div className="summary-item"><span className="summary-icon lilac-icon">{icon('spark', 17)}</span><div><span>Monthly savings goal</span><b>{formatINR(safePaise(profile.savings_allocation_paise))}</b></div><small>your intention</small></div>
+            <div className="summary-item"><span className="summary-icon lilac-icon">{icon('spark', 17)}</span><div><span>Monthly savings goal</span><b>{formatINR(safePaise(profile.savings_goal_paise))}</b></div><small>your intention</small></div>
           </div>
 
           <div className="dashboard-grid">

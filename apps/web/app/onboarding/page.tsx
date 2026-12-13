@@ -4,8 +4,6 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, LoaderCircle, Sparkles } from 'lucide-react';
 import { parseRupees } from '@spendcircle/domain';
-import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
-import { getFirebaseAuth, getFirestoreDb } from '../../lib/firebase';
 
 type AmountField = 'monthlyIncome' | 'fixedExpenses' | 'savingsGoal' | 'otherCommitments' | 'openingBalance';
 
@@ -30,20 +28,21 @@ export default function OnboardingPage() {
         const value = values[field].trim();
         return value === '' && !required ? 0 : parseRupees(value);
       };
-      const user = getFirebaseAuth().currentUser;
-      if (!user) throw new Error('Your session expired. Sign in and try again.');
-      const db = getFirestoreDb();
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'users', user.uid), {
-        email: user.email, full_name: user.displayName || user.email?.split('@')[0] || 'User',
-        monthly_income_paise: paise('monthlyIncome'), fixed_expenses_paise: paise('fixedExpenses', false),
-        savings_allocation_paise: paise('savingsGoal', false), other_commitments_paise: paise('otherCommitments', false),
-        onboarding_completed: true, updated_at: serverTimestamp(),
-      }, { merge: true });
-      batch.set(doc(collection(db, 'users', user.uid, 'accounts')), {
-        name: accountName, type: accountType, opening_balance_paise: paise('openingBalance', false), is_active: true, created_at: serverTimestamp(),
+      const response = await fetch('/api/v1/onboarding', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          monthlyIncomePaise: paise('monthlyIncome'),
+          fixedExpensesPaise: paise('fixedExpenses', false),
+          savingsAllocationPaise: paise('savingsGoal', false),
+          otherCommitmentsPaise: paise('otherCommitments', false),
+          accountName,
+          accountType,
+          openingBalancePaise: paise('openingBalance', false),
+        }),
       });
-      await batch.commit();
+      const result = await response.json();
+      if (!response.ok) throw new Error(result?.error?.message ?? 'We couldn’t save your setup. Please try again.');
       router.replace('/');
       router.refresh();
     } catch (cause) {

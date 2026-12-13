@@ -3,13 +3,9 @@
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Eye, EyeOff, LoaderCircle, Mail, LockKeyhole, Sparkles } from 'lucide-react';
-import { GoogleAuthProvider, createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { getFirebaseAuth, getFirestoreDb } from '../../lib/firebase';
+import { createSupabaseBrowserClient } from '../../lib/supabase/client';
 
 type Mode = 'signin' | 'signup';
-const supabaseConfigured = Boolean(process.env.NEXT_PUBLIC_FIREBASE_API_KEY && process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN && process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID && process.env.NEXT_PUBLIC_FIREBASE_APP_ID);
-
 function safeNext(value: string | null) {
   return value?.startsWith('/') && !value.startsWith('//') && !value.startsWith('/auth/') && !value.startsWith('/login') ? value : '/';
 }
@@ -23,30 +19,28 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const supabase = createSupabaseBrowserClient();
 
   async function continueWithGoogle() {
-    if (!supabaseConfigured) { setError('Add your Firebase web app configuration to apps/web/.env.local to enable sign-in.'); return; }
     setBusy(true);
     setError('');
     try {
-      const result = await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
-      await setDoc(doc(getFirestoreDb(), 'users', result.user.uid), { email: result.user.email, full_name: result.user.displayName, updated_at: serverTimestamp() }, { merge: true });
-      router.replace(safeNext(new URLSearchParams(window.location.search).get('next')));
-      router.refresh();
+      const next = safeNext(new URLSearchParams(window.location.search).get('next'));
+      const callback = new URL('/auth/callback', window.location.origin);
+      if (next !== '/') callback.searchParams.set('next', next);
+      const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callback.toString() } });
+      if (error) throw error;
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Google sign-in failed.'); setBusy(false); }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabaseConfigured) { setError('Add your Firebase web app configuration to apps/web/.env.local to enable sign-in.'); return; }
     setBusy(true);
     setError('');
     setNotice('');
-    const result = await (mode === 'signin'
-      ? signInWithEmailAndPassword(getFirebaseAuth(), email, password)
-      : createUserWithEmailAndPassword(getFirebaseAuth(), email, password))
-      .then((credential) => ({ error: null, data: { session: credential } }))
-      .catch((authError: Error) => ({ error: authError, data: { session: null } }));
+    const result = mode === 'signin'
+      ? await supabase.auth.signInWithPassword({ email, password })
+      : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: new URL('/auth/callback', window.location.origin).toString() } });
 
     if (result.error) {
       setError(result.error.message);
@@ -54,9 +48,6 @@ export default function LoginPage() {
       return;
     }
 
-    if (mode === 'signup' && result.data.session) {
-      await setDoc(doc(getFirestoreDb(), 'users', result.data.session.user.uid), { email, full_name: email.split('@')[0] || 'User', monthly_income_paise: 0, fixed_expenses_paise: 0, savings_allocation_paise: 0, other_commitments_paise: 0, onboarding_completed: false, created_at: serverTimestamp(), updated_at: serverTimestamp() });
-    }
     if (mode === 'signup' && !result.data.session) {
       setNotice('Check your inbox for a confirmation link. We’ll bring you back here to finish setting up your space.');
       setBusy(false);
@@ -84,8 +75,6 @@ export default function LoginPage() {
             <p className="eyebrow">YOUR SPACE, YOUR PACE</p>
             <h2 id="auth-title">{mode === 'signin' ? 'Welcome back.' : 'Start your space.'}</h2>
             <p className="auth-subtitle">{mode === 'signin' ? 'A little clarity is waiting for you.' : 'Let’s make money feel a little more human.'}</p>
-            {!supabaseConfigured && <p className="auth-message notice-message" role="status">Auth screens are ready. Add your Firebase web app configuration to <code>apps/web/.env.local</code> to enable accounts.</p>}
-
             <button className="google-button" type="button" onClick={continueWithGoogle} disabled={busy}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.61l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.77 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.25 5.48-4.73 7.18l7.66 5.94c4.47-4.13 7.11-10.2 7.11-17.59Z"/><path fill="#FBBC05" d="M10.53 28.59A14.47 14.47 0 0 1 9.75 24c0-1.59.27-3.12.76-4.59l-7.98-6.19A23.89 23.89 0 0 0 0 24c0 3.9.93 7.59 2.56 10.78l7.97-6.19Z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.81l-7.66-5.94c-2.13 1.43-4.85 2.27-8.24 2.27-6.26 0-11.57-4.27-13.46-10.09l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
               Continue with Google

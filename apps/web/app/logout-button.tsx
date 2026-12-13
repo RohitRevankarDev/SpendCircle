@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogOut } from 'lucide-react';
-import { signOut as firebaseSignOut } from 'firebase/auth';
-import { getFirebaseAuth } from '../lib/firebase';
+import { createSupabaseBrowserClient } from '../lib/supabase/client';
 
 export function LogoutButton() {
   const router = useRouter();
@@ -12,7 +11,7 @@ export function LogoutButton() {
 
   async function signOut() {
     setBusy(true);
-    await firebaseSignOut(getFirebaseAuth());
+    await createSupabaseBrowserClient().auth.signOut();
     router.replace('/login');
     router.refresh();
   }

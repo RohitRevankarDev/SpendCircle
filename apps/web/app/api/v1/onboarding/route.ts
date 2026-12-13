@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
       id: auth.user.id,
       monthly_income_paise: value.monthlyIncomePaise,
       fixed_expenses_paise: value.fixedExpensesPaise,
-      savings_allocation_paise: value.savingsAllocationPaise,
+      savings_goal_paise: value.savingsAllocationPaise,
       other_commitments_paise: value.otherCommitmentsPaise,
     }, { onConflict: 'id' });
     if (profileError) return logDatabaseError('profile upsert', profileError);
@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
       id: auth.user.id,
       monthly_income_paise: value.monthlyIncomePaise,
       fixed_expenses_paise: value.fixedExpensesPaise,
-      savings_allocation_paise: value.savingsAllocationPaise,
+      savings_goal_paise: value.savingsAllocationPaise,
       other_commitments_paise: value.otherCommitmentsPaise,
       onboarding_completed_at: new Date().toISOString(),
     }, { onConflict: 'id' });
