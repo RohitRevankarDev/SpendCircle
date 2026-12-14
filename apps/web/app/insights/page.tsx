@@ -7,13 +7,18 @@ export const dynamic = 'force-dynamic';
 
 function safePaise(value: unknown) {
   const parsed = typeof value === 'number' ? value : typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : NaN;
-  if (!Number.isSafeInteger(parsed)) throw new Error('A stored paise value is outside the safe integer range.');
+  if (!Number.isSafeInteger(parsed)) {
+    const error = new Error('A stored paise value is outside the safe integer range.');
+    console.error(`[insights] invalid paise value: ${error.message}`);
+    return 0;
+  }
   return parsed;
 }
 
 export default async function InsightsPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) redirect('/login');
   const now = new Date();
   const monthParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now).map((part) => [part.type, part.value]));

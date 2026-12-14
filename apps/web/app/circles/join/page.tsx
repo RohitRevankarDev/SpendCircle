@@ -16,7 +16,7 @@ export default function JoinCirclePage() {
     try {
       const response = await fetch('/api/v1/circle-invitations/accept', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
       const result = await response.json();
-      if (!response.ok) throw new Error(result?.error?.message ?? 'This invitation could not be accepted.');
+      if (!response.ok) { setError(result?.error?.message ?? 'This invitation could not be accepted.'); setBusy(false); return; }
       router.replace('/circles'); router.refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'This invitation could not be accepted.'); setBusy(false); }
   }

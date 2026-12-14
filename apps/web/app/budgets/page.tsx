@@ -6,9 +6,20 @@ import { addPaise } from '@spendcircle/domain';
 
 export const dynamic = 'force-dynamic';
 
+function safePaise(value: unknown, label: string) {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(parsed)) {
+    const error = new Error('A stored paise value is outside the safe integer range.');
+    console.error(`[budgets] ${label}: ${error.message}`);
+    return 0;
+  }
+  return parsed;
+}
+
 export default async function BudgetsPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) redirect('/login');
   const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((part) => [part.type, part.value]));
   const today = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
@@ -31,11 +42,10 @@ export default async function BudgetsPage() {
     const budgetStart = budget.period_type === 'weekly' ? weekStart : monthStart;
     const matching = (transactions ?? []).filter((transaction) => transaction.occurred_on >= budgetStart && transaction.reversed_at === null && transaction.verification === 'confirmed' && !transaction.is_commitment && ['expense', 'refund'].includes(transaction.type) && (budget.category_id === null || budget.category_id === transaction.category_id));
     const spentPaise = matching.reduce((total, transaction) => {
-      const parsed = typeof transaction.amount_paise === 'number' ? transaction.amount_paise : Number(transaction.amount_paise);
-      if (!Number.isSafeInteger(parsed)) throw new Error('A stored paise value is outside the safe integer range.');
+      const parsed = safePaise(transaction.amount_paise, 'invalid transaction amount');
       return addPaise(total, parsed * (transaction.type === 'refund' ? -1 : 1));
     }, 0);
     return { ...budget, spentPaise: Math.max(0, spentPaise) };
   });
-  return <PageFrame active="/budgets" section="Budgets" title="Give your plans a little shape." description="A gentle guide for the things you want to keep in view."><BudgetsWorkspace budgets={budgetData} categories={categories ?? []} plan={{ income: Number(profile?.monthly_income_paise ?? 0), fixed: Number(profile?.fixed_expenses_paise ?? 0), savings: Number(profile?.savings_allocation_paise ?? 0), commitments: Number(profile?.other_commitments_paise ?? 0), spent: (transactions ?? []).filter((row) => row.type === 'expense' && row.verification === 'confirmed' && !row.is_commitment && !row.reversed_at).reduce((n, row) => n + Number(row.amount_paise), 0) }} /></PageFrame>;
+  return <PageFrame active="/budgets" section="Budgets" title="Give your plans a little shape." description="A gentle guide for the things you want to keep in view."><BudgetsWorkspace budgets={budgetData} categories={categories ?? []} plan={{ income: safePaise(profile?.monthly_income_paise, 'invalid monthly income'), fixed: safePaise(profile?.fixed_expenses_paise, 'invalid fixed expenses'), savings: safePaise(profile?.savings_allocation_paise, 'invalid savings allocation'), commitments: safePaise(profile?.other_commitments_paise, 'invalid other commitments'), spent: (transactions ?? []).filter((row) => row.type === 'expense' && row.verification === 'confirmed' && !row.is_commitment && !row.reversed_at).reduce((n, row) => n + safePaise(row.amount_paise, 'invalid transaction amount'), 0) }} /></PageFrame>;
 }

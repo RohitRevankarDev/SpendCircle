@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function SettingsPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
   if (!user) redirect('/login');
   const [{ data: profile, error: profileError }, { data: accounts, error: accountsError }] = await Promise.all([
     supabase.from('profiles').select('display_name,avatar_url,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise').eq('id', user.id).maybeSingle(),

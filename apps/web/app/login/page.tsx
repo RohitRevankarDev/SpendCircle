@@ -26,13 +26,17 @@ export default function LoginPage() {
     setBusy(true);
     setError('');
     try {
-      if (!isSupabaseConfigured()) throw new Error('Sign-in is unavailable until Supabase is configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.');
+      if (!isSupabaseConfigured()) {
+        setError('Sign-in is unavailable until Supabase is configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.');
+        setBusy(false);
+        return;
+      }
       const supabase = createSupabaseBrowserClient();
       const next = safeNext(new URLSearchParams(window.location.search).get('next'));
       const callback = new URL('/auth/callback', window.location.origin);
       if (next !== '/') callback.searchParams.set('next', next);
       const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: callback.toString() } });
-      if (error) throw error;
+      if (error) { setError(error.message); setBusy(false); }
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Google sign-in failed.'); setBusy(false); }
   }
 

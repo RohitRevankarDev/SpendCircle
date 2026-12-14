@@ -14,7 +14,11 @@ function istParts(date: Date) {
 function isoInIst(date: Date) { const p = istParts(date); return `${p.year}-${p.month}-${p.day}`; }
 function safePaise(value: unknown) {
   const parsed = typeof value === 'number' ? value : typeof value === 'string' && /^-?\d+$/.test(value) ? Number(value) : NaN;
-  if (!Number.isSafeInteger(parsed)) throw new Error('A stored paise value is outside the safe integer range.');
+  if (!Number.isSafeInteger(parsed)) {
+    const error = new Error('A stored paise value is outside the safe integer range.');
+    console.error(`[home] invalid paise value: ${error.message}`);
+    return 0;
+  }
   return parsed;
 }
 function labelForType(type: string, direction: string | null) {
@@ -34,28 +38,35 @@ export const dynamic = 'force-dynamic';
 
 export default async function Home() {
   const supabase = await createSupabaseServerClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) redirect('/login');
-
-  const { data: profile, error: profileError } = await supabase.from('profiles')
-    .select('display_name,avatar_url,timezone,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise,onboarding_completed_at')
-    .eq('id', user.id).maybeSingle();
-  if (profileError) throw new Error('Could not load your profile. Apply the latest Supabase migrations and try again.');
-  if (!profile?.onboarding_completed_at || profile.monthly_income_paise === null) redirect('/onboarding');
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (!user) redirect('/login');
 
   const now = new Date();
   const parts = istParts(now);
   const today = isoInIst(now);
   const periodStart = `${parts.year}-${parts.month}-01`;
   const periodEnd = `${parts.year}-${parts.month}-${new Date(Date.UTC(Number(parts.year), Number(parts.month), 0)).getUTCDate().toString().padStart(2, '0')}`;
-  const [{ data: transactionRows, error: transactionsError }, { data: categoryRows, error: categoriesError }, { data: circleRows, error: circlesError }, { data: accountRows }] = await Promise.all([
+  const [
+    { data: profile, error: profileError },
+    { data: transactionRows, error: transactionsError },
+    { data: categoryRows, error: categoriesError },
+    { data: circleRows, error: circlesError },
+    { data: accountRows, error: accountsError },
+  ] = await Promise.all([
+    supabase.from('profiles').select('display_name,avatar_url,timezone,monthly_income_paise,fixed_expenses_paise,savings_allocation_paise,other_commitments_paise,onboarding_completed_at').eq('id', user.id).maybeSingle(),
     supabase.from('transactions').select('id,type,amount_paise,account_id,to_account_id,direction,verification,occurred_on,refund_of_id,is_commitment,reversed_at,merchant,note,category_id,occurred_at')
       .eq('user_id', user.id).gte('occurred_on', periodStart).lte('occurred_on', periodEnd).order('occurred_at', { ascending: false }),
     supabase.from('categories').select('id,name,kind').order('name'),
     supabase.from('circles').select('id,name,circle_members(user_id,role)').order('created_at', { ascending: false }),
     supabase.from('accounts').select('id,name').eq('user_id', user.id).eq('is_archived', false).order('created_at'),
   ]);
-  if (transactionsError || categoriesError || circlesError) throw new Error('Could not load your SpendCircle data. Check the Supabase schema and RLS policies.');
+  if (profileError) console.error(`[home] profile query failed: ${profileError.message}`);
+  if (transactionsError) console.error(`[home] transactions query failed: ${transactionsError.message}`);
+  if (categoriesError) console.error(`[home] categories query failed: ${categoriesError.message}`);
+  if (circlesError) console.error(`[home] circles query failed: ${circlesError.message}`);
+  if (accountsError) console.error(`[home] accounts query failed: ${accountsError.message}`);
+  if (!profileError && (!profile?.onboarding_completed_at || profile.monthly_income_paise === null)) redirect('/onboarding');
 
   const rows = transactionRows ?? [];
   const ledger: LedgerTransaction[] = rows.map((row) => ({
@@ -76,10 +87,10 @@ export default async function Home() {
     today,
     periodStart,
     periodEnd,
-    incomePaise: safePaise(profile.monthly_income_paise),
-    fixedExpensesPaise: safePaise(profile.fixed_expenses_paise),
-    savingsPaise: safePaise(profile.savings_allocation_paise),
-    otherCommitmentsPaise: safePaise(profile.other_commitments_paise),
+    incomePaise: safePaise(profile?.monthly_income_paise),
+    fixedExpensesPaise: safePaise(profile?.fixed_expenses_paise),
+    savingsPaise: safePaise(profile?.savings_allocation_paise),
+    otherCommitmentsPaise: safePaise(profile?.other_commitments_paise),
     spending: spendEntries,
   });
   const allowance = allowanceData.todaysAllowancePaise ?? 0;
@@ -111,11 +122,11 @@ export default async function Home() {
   if (activeCircle) {
     const { data: expenses, error: expensesError } = await supabase.from('shared_expenses').select('amount_paise')
       .eq('circle_id', activeCircle.id).gte('expense_date', periodStart).lte('expense_date', periodEnd);
-    if (expensesError) throw new Error('Could not load your circle activity.');
+    if (expensesError) console.error(`[home] shared expenses query failed: ${expensesError.message}`);
     sharedExpenseTotal = sumPaise((expenses ?? []).map((expense) => safePaise(expense.amount_paise)));
     sharedExpenseCount = expenses?.length ?? 0;
   }
-  const displayName = profile.display_name ?? user.user_metadata.full_name ?? user.user_metadata.name ?? user.email ?? '';
+  const displayName = profile?.display_name ?? user.user_metadata.full_name ?? user.user_metadata.name ?? user.email ?? '';
   const initial = displayName.trim().slice(0, 1).toUpperCase();
   const avatarColors = ['avatar-lilac', 'avatar-blue', 'avatar-peach'];
   const icon = (name: 'home' | 'ledger' | 'circle' | 'chart' | 'settings' | 'arrow' | 'spark' | 'dots' | 'calendar' | 'up', size = 19) => {
@@ -157,7 +168,7 @@ export default async function Home() {
           <div className="summary-strip">
             <div className="summary-item"><span className="summary-icon green-icon">{icon('up', 18)}</span><div><span>Flexible pool this month</span><b>{formatINR(allowanceData.flexiblePoolPaise ?? 0)}</b></div><small>after plans &amp; savings</small></div><div className="summary-separator" />
             <div className="summary-item"><span className="summary-icon gold-icon">{icon('calendar', 17)}</span><div><span>Days to make it count</span><b>{allowanceData.remainingDays} <i>days</i></b></div><small>{monthLabel}</small></div><div className="summary-separator" />
-            <div className="summary-item"><span className="summary-icon lilac-icon">{icon('spark', 17)}</span><div><span>Monthly savings goal</span><b>{formatINR(safePaise(profile.savings_allocation_paise))}</b></div><small>your intention</small></div>
+            <div className="summary-item"><span className="summary-icon lilac-icon">{icon('spark', 17)}</span><div><span>Monthly savings goal</span><b>{formatINR(safePaise(profile?.savings_allocation_paise))}</b></div><small>your intention</small></div>
           </div>
 
           <div className="dashboard-grid">

@@ -42,7 +42,11 @@ export default function OnboardingPage() {
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(typeof data?.error === 'string' ? data.error : data?.error?.message ?? 'We couldn’t save your setup. Please try again.');
+      if (!response.ok) {
+        setError(typeof data?.error === 'string' ? data.error : data?.error?.message ?? 'We couldn’t save your setup. Please try again.');
+        setBusy(false);
+        return;
+      }
       router.replace('/');
       router.refresh();
     } catch (cause) {

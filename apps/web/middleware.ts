@@ -41,7 +41,10 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const { data: { user } } = await supabase.auth.getUser();
+  // Middleware only needs the locally stored session to refresh cookies and
+  // route signed-in users. API handlers validate identity with getUser().
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user ?? null;
   const pathname = request.nextUrl.pathname;
   const isLogin = pathname === '/login';
   const isOnboarding = pathname === '/onboarding';
