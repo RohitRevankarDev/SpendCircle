@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, LoaderCircle, Plus } from 'lucide-react';
 import { formatINR, parseRupees } from '@spendcircle/domain';
@@ -23,6 +23,12 @@ export function BudgetsWorkspace({ budgets, categories, plan }: { budgets: Budge
   const [planError, setPlanError] = useState('');
   const [planMessage, setPlanMessage] = useState('');
   const [localPlan, setLocalPlan] = useState(plan);
+  useEffect(() => {
+    setIncome((plan.income / 100).toFixed(2));
+    setFixed((plan.fixed / 100).toFixed(2));
+    setSavings((plan.savings / 100).toFixed(2));
+    setLocalPlan(plan);
+  }, [plan]);
   async function savePlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setPlanError(''); setPlanMessage('');
     try {
@@ -32,8 +38,12 @@ export function BudgetsWorkspace({ budgets, categories, plan }: { budgets: Budge
     } catch (cause) { setPlanError(cause instanceof Error ? cause.message : 'Unable to update your monthly plan.'); }
     setBusy(false);
   }
+  const istDateParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map((part) => [part.type, part.value]));
+  const daysInMonth = new Date(Date.UTC(Number(istDateParts.year), Number(istDateParts.month), 0)).getUTCDate();
+  const daysLeft = Math.max(1, daysInMonth - Number(istDateParts.day) + 1);
   const flexible = Math.max(0, localPlan.income - localPlan.fixed - localPlan.savings - localPlan.commitments);
-  const dailyGuide = Math.floor(flexible / new Date().getDate());
+  const remainingFlexible = Math.max(0, flexible - localPlan.spent);
+  const dailyGuide = Math.floor(remainingFlexible / daysLeft);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
@@ -47,7 +57,7 @@ export function BudgetsWorkspace({ budgets, categories, plan }: { budgets: Budge
   }
 
   return <div className="feature-grid budgets-grid">
-    <section className="panel feature-panel"><div className="panel-heading"><div><p className="eyebrow">YOUR MONTHLY PLAN</p><h2>Edit Monthly Plan</h2></div><b>{formatINR(dailyGuide)} daily guide</b></div><p>Flexible pool {formatINR(flexible)} after fixed bills, savings, and commitments.</p><form className="feature-form" onSubmit={savePlan}><div className="form-columns"><label>Monthly income<input inputMode="decimal" value={income} onChange={(event) => setIncome(event.target.value)} required /></label><label>Fixed expenses<input inputMode="decimal" value={fixed} onChange={(event) => setFixed(event.target.value)} required /></label></div><label>Savings allocation<input inputMode="decimal" value={savings} onChange={(event) => setSavings(event.target.value)} required /></label>{planError && <p className="auth-message error-message">{planError}</p>}{planMessage && <p className="auth-message notice-message">{planMessage}</p>}<button className="secondary-submit" disabled={busy}>Save monthly plan</button></form></section>
+    <section className="panel feature-panel" aria-labelledby="monthly-plan-title"><div className="panel-heading"><div><p className="eyebrow">YOUR MONTHLY PLAN</p><h2 id="monthly-plan-title">Edit Monthly Plan</h2></div><b>{formatINR(dailyGuide)} daily guide</b></div><p>Flexible pool {formatINR(flexible)} after fixed bills, savings, and commitments. {formatINR(remainingFlexible)} remains across {daysLeft} days.</p><form className="feature-form" onSubmit={savePlan}><div className="form-columns"><label>Monthly income<input inputMode="decimal" value={income} onChange={(event) => setIncome(event.target.value)} required /></label><label>Fixed expenses<input inputMode="decimal" value={fixed} onChange={(event) => setFixed(event.target.value)} required /></label></div><label>Savings allocation<input inputMode="decimal" value={savings} onChange={(event) => setSavings(event.target.value)} required /></label>{planError && <p className="auth-message error-message">{planError}</p>}{planMessage && <p className="auth-message notice-message">{planMessage}</p>}<button className="secondary-submit" disabled={busy}>{busy ? <LoaderCircle size={15} className="spin" /> : 'Save monthly plan'}</button></form></section>
     <section className="panel feature-panel"><div className="panel-heading"><div><p className="eyebrow">SET A SOFT BOUNDARY</p><h2>Create a budget</h2></div><span className="feature-icon"><Plus size={17} /></span></div>
       <form className="feature-form" onSubmit={submit}><label>Budget name<input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} required placeholder="What would you like to keep in view?" /></label><div className="form-columns"><label>Time period<select value={periodType} onChange={(event) => setPeriodType(event.target.value as 'weekly' | 'monthly')}><option value="monthly">Monthly</option><option value="weekly">Weekly</option></select></label><label>Category<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Overall spending</option>{categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label></div><label>Limit in rupees<input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} placeholder="0.00" required /></label>{error && <p className="auth-message error-message" role="alert">{error}</p>}<button className="auth-submit" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin" /> : <>Save budget <ArrowRight size={15} /></>}</button></form>
     </section>

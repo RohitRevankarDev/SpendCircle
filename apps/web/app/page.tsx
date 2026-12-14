@@ -97,6 +97,10 @@ export default async function Home() {
   const spentConfirmed = allowanceData.spentTodayConfirmedPaise;
   const spentProvisional = allowanceData.spentTodayProvisionalPaise;
   const remaining = allowanceData.remainingTodayWithProvisionalPaise ?? 0;
+  const flexiblePool = allowanceData.flexiblePoolPaise ?? 0;
+  const dailyFormula = allowanceData.remainingDays > 0 ? Math.floor(flexiblePool / allowanceData.remainingDays) : 0;
+  const paceLevel = allowanceData.alertWithProvisional;
+  const paceLabel = paceLevel === 'over' ? 'Over Daily Limit' : ['75', '90', '100'].includes(paceLevel) ? 'Watch Pace' : 'On Track';
   const confirmedPct = allowance > 0 ? Math.min(100, (spentConfirmed / allowance) * 100) : 0;
   const provisionalPct = allowance > 0 ? Math.min(100 - confirmedPct, (spentProvisional / allowance) * 100) : 0;
   const todayLabel = new Intl.DateTimeFormat('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
@@ -141,15 +145,15 @@ export default async function Home() {
         <Link className="brand" href="/" aria-label="SpendCircle home"><span className="brand-mark"><span /></span><span className="brand-word">spend<span>circle</span></span></Link>
         <div className="workspace-label">YOUR SPACE</div>
         <nav className="side-nav" aria-label="Main navigation">
-          <Link className="nav-link active" href="/">{icon('home')}<span>Today</span><span className="nav-dot" /></Link>
-          <Link className="nav-link" href="/ledger">{icon('ledger')}<span>Ledger</span></Link>
-          <Link className="nav-link" href="/circles">{icon('circle')}<span>Circles</span><span className="nav-count">{circles.length}</span></Link>
-          <Link className="nav-link" href="/insights">{icon('chart')}<span>Insights</span></Link>
-          <Link className="nav-link" href="/budgets">{icon('calendar')}<span>Budgets</span></Link>
+          <Link prefetch className="nav-link active" href="/">{icon('home')}<span>Today</span><span className="nav-dot" /></Link>
+          <Link prefetch className="nav-link" href="/ledger">{icon('ledger')}<span>Ledger</span></Link>
+          <Link prefetch className="nav-link" href="/circles">{icon('circle')}<span>Circles</span><span className="nav-count">{circles.length}</span></Link>
+          <Link prefetch className="nav-link" href="/insights">{icon('chart')}<span>Insights</span></Link>
+          <Link prefetch className="nav-link" href="/budgets">{icon('calendar')}<span>Budgets</span></Link>
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-note"><span className="note-spark">{icon('spark', 16)}</span><p>Small choices add up.<br /><b>Your plan adjusts with you.</b></p><span className="note-orbit" /></div>
-          <Link className="nav-link muted-nav" href="/settings">{icon('settings')}<span>Settings</span></Link>
+          <Link prefetch className="nav-link muted-nav" href="/settings">{icon('settings')}<span>Settings</span></Link>
           <div className="profile-row"><div className="profile-avatar">{initial}</div><div className="profile-text"><b>{displayName}</b><span>{user.email}</span></div><LogoutButton /></div>
         </div>
       </aside>
@@ -160,7 +164,7 @@ export default async function Home() {
           <div className="welcome-row"><div><p className="eyebrow">YOUR DAILY MONEY MOMENT</p><h1>A little clarity,<br className="mobile-break" /> a lot more <em>calm.</em></h1></div><p className="welcome-copy">Your money, gathered in one place.<br />Here&apos;s what today looks like.</p></div>
 
           <section className="allowance-card" aria-labelledby="allowance-title">
-            <div className="allowance-copy"><div className="card-kicker"><span className="live-pulse" /> TODAY&apos;S FLEXIBLE MONEY <span className="kicker-divider" /> {todayLabel.toUpperCase()}</div><h2 id="allowance-title">{allowanceData.todaysAllowancePaise === null ? 'Set your plan' : formatINR(allowance)}</h2><p className="allowance-caption">{allowanceData.todaysAllowancePaise === null ? 'Add a monthly income to see your daily guide' : 'is yours to spend today'}</p><div className="allowance-status"><span className="status-icon">{icon('spark', 15)}</span><span><b>{remaining < 0 ? 'Your pace is above today’s guide.' : 'Your daily guide moves with you.'}</b> {remaining < 0 ? 'Your plan will recalculate tomorrow.' : 'Yesterday’s spending carries into tomorrow’s number.'}</span></div></div>
+            <div className="allowance-copy"><div className="card-kicker"><span className="live-pulse" /> TODAY&apos;S FLEXIBLE MONEY <span className="kicker-divider" /> {todayLabel.toUpperCase()}</div><h2 id="allowance-title">{allowanceData.todaysAllowancePaise === null ? 'Set your plan' : formatINR(allowance)}</h2><p className="allowance-caption">{allowanceData.todaysAllowancePaise === null ? 'Add a monthly income to see your daily guide' : 'is yours to spend today'}</p><div className="allowance-formula" aria-live="polite">Flexible pool {formatINR(flexiblePool)} ÷ {allowanceData.remainingDays} days left = {formatINR(dailyFormula)}/day <span className={`pace-badge ${paceLevel === 'over' ? 'pace-over' : paceLabel === 'Watch Pace' ? 'pace-watch' : 'pace-on-track'}`}>{paceLabel}</span></div><div className="allowance-status"><span className="status-icon">{icon('spark', 15)}</span><span><b>{remaining < 0 ? 'Your pace is above today’s guide.' : 'Your daily guide moves with you.'}</b> {remaining < 0 ? 'Your plan will recalculate tomorrow.' : 'Yesterday’s spending carries into tomorrow’s number.'}</span></div></div>
             <div className="allowance-art" aria-hidden="true"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit orbit-three" /><div className="orbit-core"><span>₹</span></div><div className="orbit-tag tag-top"><span>↗</span> YOUR PACE</div><div className="orbit-tag tag-bottom">A LITTLE AT A TIME</div><span className="art-star star-one">✳</span><span className="art-star star-two">·</span></div>
             <div className="allowance-footer"><div className="spent-summary"><div className="spent-label"><span className="spent-legend confirmed-key" /> Used today <b>{formatINR(spentConfirmed)}</b>{spentProvisional > 0 && <><span className="spent-legend provisional-key" /> Pending <b>{formatINR(spentProvisional)}</b></>}</div><div className="spent-meter" role="img" aria-label={`${Math.round(confirmedPct)} percent confirmed and ${Math.round(provisionalPct)} percent provisional spend`}><span className="meter-confirmed" style={{ width: `${confirmedPct}%` }} /><span className="meter-provisional" style={{ width: `${provisionalPct}%` }} /></div><div className="meter-caption"><span>₹0</span><span>{formatINR(allowance)} daily guide</span></div></div><div className="left-today"><span>LEFT, INCLUDING PENDING</span><b className={remaining < 0 ? 'over-budget' : ''}>{formatINR(remaining)}</b></div></div>
           </section>

@@ -17,14 +17,17 @@ function redirectWithSession(url: URL, response: NextResponse) {
 }
 
 export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  if (pathname === '/login') return NextResponse.next();
+
   if (!isSupabaseConfigured()) {
-    if (request.nextUrl.pathname === '/login') return NextResponse.next();
     const login = request.nextUrl.clone();
     login.pathname = '/login';
     login.search = '';
     login.searchParams.set('setup', 'supabase');
     return NextResponse.redirect(login);
   }
+  if (pathname === '/auth/callback') return NextResponse.next();
   const { url, key } = getSupabaseEnv();
   let response = NextResponse.next({ request });
   const supabase = createServerClient(url, key, {
@@ -45,7 +48,6 @@ export async function middleware(request: NextRequest) {
   // route signed-in users. API handlers validate identity with getUser().
   const { data: { session } } = await supabase.auth.getSession();
   const user = session?.user ?? null;
-  const pathname = request.nextUrl.pathname;
   const isLogin = pathname === '/login';
   const isOnboarding = pathname === '/onboarding';
 
